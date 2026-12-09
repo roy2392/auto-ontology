@@ -364,3 +364,12 @@ def test_ambiguous_qualified_schema_does_not_fall_back_to_an_arbitrary_owner() -
     assert parse_query_single(sql=sql, schemas=schemas, dialects=["fabric"]) is None
     for schema in schemas.values():
         schema.get_table_node.assert_not_called()
+
+
+def test_dotted_schema_name_retains_its_complete_catalog_owner() -> None:
+    schemas = _orders_schemas("sales", "sales.eu")
+    sql = 'SELECT id FROM "sales.eu".orders'
+    result = extract_tables_and_columns(sql, ["postgres"], schemas)
+    assert result.tables["sales.eu.orders"].schema_name == "sales.eu"
+    query = parse_query_single(sql=sql, schemas=schemas, dialects=["postgres"])
+    assert query.get_tables_ids() == ["sales.eu-orders"]

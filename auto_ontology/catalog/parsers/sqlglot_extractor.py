@@ -777,13 +777,16 @@ def extract_tables_and_columns(
     #      stopping as soon as all are resolved.
     table_to_schema: dict[str, str] = {}
     bare_tables: set[str] = set()
-    for tbl_key in source_table_names:
-        if "." in tbl_key:
-            schema_part, _ = tbl_key.split(".", 1)
-            if schema_part in all_schemas:
-                table_to_schema[tbl_key] = schema_part
+    for table in statement.find_all(exp.Table):
+        if table.name.lower() in cte_names:
+            continue
+        table_key = _qualified_table_name(table)
+        if table.db:
+            schema_name = table.meta.get("catalog_schema")
+            if schema_name in all_schemas:
+                table_to_schema[table_key] = schema_name
         else:
-            bare_tables.add(tbl_key)
+            bare_tables.add(table_key)
 
     for schema_key, s in all_schemas.items():
         if not bare_tables:

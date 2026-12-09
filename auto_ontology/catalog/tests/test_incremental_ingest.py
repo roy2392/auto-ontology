@@ -281,12 +281,19 @@ def test_foreign_key_survives_reingest(source_db: str) -> None:
 
 def test_case_distinct_schemas_survive_reingestion(source_db: str) -> None:
     from auto_ontology.catalog.store.schemas import get_schemas_ids_and_names
+    from auto_ontology.catalog.sql_parse import parse_query_single
     from auto_ontology.dal.session import store
+    from auto_ontology.retrieval.data_access.graph_schemas import get_schemas_by_ids
+    from auto_ontology.retrieval.text_to_sql.react.run_sql import (
+        SchemaCatalog,
+        check_sql,
+    )
 
     _mutate(
         source_db,
         'CREATE SCHEMA "Sales"',
         'CREATE TABLE "Sales".upper_orders (id integer)',
+        'CREATE TABLE "Sales".orders (upper_id integer)',
     )
     _ingest(source_db)
     database_id = store().query_read(
@@ -304,7 +311,10 @@ def test_case_distinct_schemas_survive_reingestion(source_db: str) -> None:
     assert unchanged == before
 
     _mutate(
-        source_db, "CREATE SCHEMA sales", "CREATE TABLE sales.lower_orders (id integer)"
+        source_db,
+        "CREATE SCHEMA sales",
+        "CREATE TABLE sales.lower_orders (id integer)",
+        "CREATE TABLE sales.orders (lower_id integer)",
     )
     _ingest(source_db)
     both = {
@@ -314,6 +324,21 @@ def test_case_distinct_schemas_survive_reingestion(source_db: str) -> None:
     assert both["Sales"] == before["Sales"]
     assert both["Sales"] != both["sales"]
     assert {"upper_orders", "lower_orders"} <= catalog.tables(source_db)
+
+    snapshot = get_schemas_by_ids(list(both.values()))
+    assert {"Sales", "sales"} <= snapshot.keys()
+    names = SchemaCatalog(snapshot)
+    for schema_name, column in [("Sales", "upper_id"), ("sales", "lower_id")]:
+        sql = f'SELECT {column} FROM "{schema_name}".orders'
+        assert check_sql(sql, "postgres", names).problems == []
+        parsed = parse_query_single(sql=sql, schemas=snapshot, dialects=["postgres"])
+        assert parsed.get_tables_ids() == [
+            snapshot[schema_name].get_table_node("orders").id
+        ]
+    assert names.columns("orders", "Sales") == ["upper_id"]
+    assert names.columns("orders", "sales") == ["lower_id"]
+    assert names.columns("orders", "SALES") is None
+    assert check_sql('SELECT lower_id FROM "Sales".orders', "postgres", names).problems
 
     _mutate(source_db, 'DROP SCHEMA "Sales" CASCADE')
     _ingest(source_db)

@@ -91,7 +91,7 @@ def get_schemas_by_ids(relevant_schemas_ids: list | None = None) -> dict:
         tables_df = pd.DataFrame(schema_dfs[table_schema]["tables"])
         columns_df = pd.DataFrame(schema_dfs[table_schema]["columns"])
 
-        all_schemas[table_schema.lower()] = Schema(
+        all_schemas[table_schema] = Schema(
             schema_database_node,
             tables_df,
             columns_df,

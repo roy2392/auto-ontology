@@ -104,12 +104,20 @@ class SchemaCatalog:
         self._schemas = schemas
 
     def _owners(self, table: str, schema: str | None) -> list[Any]:
-        return [
-            candidate
-            for key, candidate in self._schemas.items()
-            if (not schema or (key or "").lower() == schema.lower())
-            and candidate.table_exists(table)
-        ]
+        if schema:
+            keys = (
+                [schema]
+                if schema in self._schemas
+                else [
+                    key for key in self._schemas if key.casefold() == schema.casefold()
+                ]
+            )
+            if len(keys) != 1:
+                return []
+            candidates = [self._schemas[keys[0]]]
+        else:
+            candidates = self._schemas.values()
+        return [candidate for candidate in candidates if candidate.table_exists(table)]
 
     def columns(self, table: str, schema: str | None) -> list[str] | None:
         """Column names of *table*; of every copy when no *schema* picks one.
